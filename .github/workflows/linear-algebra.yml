@@ -1,0 +1,36 @@
+name: Linear algebra
+
+on:
+  push:
+    paths:
+      - 'projects/day01-linear-algebra/**'
+      - '.github/workflows/linear-algebra.yml'
+  pull_request:
+    paths:
+      - 'projects/day01-linear-algebra/**'
+      - '.github/workflows/linear-algebra.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  math:
+    name: Linear math (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1; same pin as ResearchOS
+        with:
+          persist-credentials: false
+      - name: Configure
+        run: cmake -S projects/day01-linear-algebra/day01-linear-algebra -B build/linear -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build/linear --config Release
+      - name: Test math and fault detection
+        working-directory: build/linear
+        run: ctest -C Release --output-on-failure --no-tests=error -V
