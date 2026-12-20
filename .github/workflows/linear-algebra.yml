@@ -4,10 +4,14 @@ on:
   push:
     paths:
       - 'projects/day01-linear-algebra/**'
+      - 'projects/two-link-arm/**'
+      - 'projects/planar-frames/**'
       - '.github/workflows/linear-algebra.yml'
   pull_request:
     paths:
       - 'projects/day01-linear-algebra/**'
+      - 'projects/two-link-arm/**'
+      - 'projects/planar-frames/**'
       - '.github/workflows/linear-algebra.yml'
   workflow_dispatch:
 
@@ -33,4 +37,12 @@ jobs:
         run: cmake --build build/linear --config Release
       - name: Test math and fault detection
         working-directory: build/linear
+        run: ctest -C Release --output-on-failure --no-tests=error -V
+
+      - name: Configure arm
+        run: cmake -S projects/two-link-arm -B build/arm -DCMAKE_BUILD_TYPE=Release
+      - name: Build arm
+        run: cmake --build build/arm --config Release
+      - name: Test arm and relative-angle fault
+        working-directory: build/arm
         run: ctest -C Release --output-on-failure --no-tests=error -V
