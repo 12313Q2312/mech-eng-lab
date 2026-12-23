@@ -29,6 +29,19 @@ int main() {
         check("periodic.elbow.y",periodic.elbow.y,q.elbow.y);
         check("periodic.tip.x",periodic.tip.x,q.tip.x);
         check("periodic.tip.y",periodic.tip.y,q.tip.y);
+        for(float delta : {360.f, -360.f}) {
+            const auto shoulderPeriodic=forwardKinematics(a+delta,b);
+            const auto elbowPeriodic=forwardKinematics(a,b+delta);
+            const std::string suffix=delta>0?".plus360":".minus360";
+            check("periodic.shoulder.elbow.x"+suffix,shoulderPeriodic.elbow.x,q.elbow.x);
+            check("periodic.shoulder.elbow.y"+suffix,shoulderPeriodic.elbow.y,q.elbow.y);
+            check("periodic.shoulder.tip.x"+suffix,shoulderPeriodic.tip.x,q.tip.x);
+            check("periodic.shoulder.tip.y"+suffix,shoulderPeriodic.tip.y,q.tip.y);
+            check("periodic.elbowJoint.elbow.x"+suffix,elbowPeriodic.elbow.x,q.elbow.x);
+            check("periodic.elbowJoint.elbow.y"+suffix,elbowPeriodic.elbow.y,q.elbow.y);
+            check("periodic.elbowJoint.tip.x"+suffix,elbowPeriodic.tip.x,q.tip.x);
+            check("periodic.elbowJoint.tip.y"+suffix,elbowPeriodic.tip.y,q.tip.y);
+        }
     }
     std::cout<<total-failed<<"/"<<total<<" scalar checks passed\n";
     return failed?1:0;
