@@ -25,3 +25,16 @@ g++ -std=c++17 -O2 -Wall -Wextra -pedantic -I"$linear" -Iprojects/planar-frames 
 ~~~
 
 无参数时运行五组手算检查，坐标容差为 1e-5。传入两个角度时输出肘点和末端点，角度按一周归约。输入无效时返回退出码 2。Linux GCC 构建与五组检查已通过。实验范围是理想刚体的二维几何位置，连杆长度固定，实际设备的关节限位和误差需另行建模。
+
+## MECH-LA-02 自动化验证
+
+从仓库根目录运行：
+
+~~~sh
+cmake -S projects/two-link-arm -B build/arm -DCMAKE_BUILD_TYPE=Release
+cmake --build build/arm --config Release
+cd build/arm
+ctest -C Release --output-on-failure -V
+~~~
+
+保留原五组检查；新增 100 组角度组合、独立双精度三角公式、连杆长度、工作空间和周期性检查（共 1102 项标量检查）。测试直接包含原源码并仅在测试翻译单元重命名入口，不改变正式程序接口。故障副本仅在构建目录生成，遗漏肩角后必须返回 1 且明确报告两个指定坐标错误。CI 覆盖运动学及其坐标变换依赖；实际结果以对应提交的 Actions 为准。
