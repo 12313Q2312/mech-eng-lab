@@ -1,4 +1,4 @@
-# 二连杆机械臂正运动学
+# 二连杆机械臂运动学
 
 肩关节转 90°，肘关节相对于第一根连杆转 −90°。第二根连杆在世界坐标系里朝哪边，末端会落在哪里？
 
@@ -37,4 +37,68 @@ cd build/arm
 ctest -C Release --output-on-failure -V
 ~~~
 
-保留原五组检查；新增 100 组角度组合、独立双精度三角公式、连杆长度、工作空间和周期性检查（共 1102 项标量检查）。测试直接包含原源码并仅在测试翻译单元重命名入口，不改变正式程序接口。故障副本仅在构建目录生成，遗漏肩角后必须返回 1 且明确报告两个指定坐标错误。CI 覆盖运动学及其坐标变换依赖；实际结果以对应提交的 Actions 为准。
+保留原五组检查；新增 100 组角度组合、独立双精度三角公式、连杆长度、工作空间和周期性检查（共 2702 项标量检查，其中包含肩、肘关节各自独立的 ±360° 周期性验证）。测试直接包含原源码并仅在测试翻译单元重命名入口，不改变正式程序接口。故障副本仅在构建目录生成，遗漏肩角后必须返回 1 且明确报告两个指定坐标错误。CI 覆盖运动学及其坐标变换依赖；实际结果以对应提交的 Actions 为准。
+
+## MECH-LA-03 逆运动学与可达性
+
+给定世界坐标系中的末端目标 `(x, y)`，反求肩关节与相对肘关节的角度。
+仍使用原模型的固定连杆长度 2 和 1、肩关节位于原点、逆时针为正的约定。
+令 `r = hypot(x, y)`，理想无约束工作空间是闭圆环 `1 <= r <= 3`。
+
+余弦定理给出 `cos(elbow) = (r² - 5) / 4`，内部有正、负两个相对肘角。
+肩角为 `atan2(y, x) - atan2(sin(elbow), 2 + cos(elbow))`。
+实现使用等价的半角公式改善接近伸直、折叠边界时的数值稳定性，以双精度计算。
+
+接口位于 [inverse_kinematics.h](inverse_kinematics.h)，仅依赖 C++17 标准库。
+`two_link_arm::inverseKinematics(double x, double y)` 返回 `IKResult`：
+
+| 状态 | count | 含义 |
+|---|---:|---|
+| `IKStatus::reachable` | 2 | 圆环内部，正相对肘角的解在前，负相对肘角的解在后 |
+| `IKStatus::reachable` | 1 | 计算半径恰为 1 或 3，两个分支在几何上重合 |
+| `IKStatus::unreachable` | 0 | 有限坐标但超出工作空间（包括极大坐标） |
+| `IKStatus::invalid_input` | 0 | 输入 NaN 或无穷大 |
+
+只读取 `solutions[0..count)` 中的有效解。字段为 `shoulderDegrees` 和
+`elbowRelativeDegrees`，角度范围为 [-180°, 180°]（±180° 按周期等价）。
+
+手算预测：
+
+| 末端目标 | 肩角、相对肘角（度） |
+|---|---|
+| (2, 1) | (0, 90) 或 (53.130102354..., -90) |
+| (3, 0) | (0, 0) |
+| (1, 0) | (0, 180) |
+| (0, 0) | 不可达 |
+
+最小调用示例（将下列代码保存为 `example.cpp`，在仓库根目录编译）：
+
+~~~cpp
+#include "inverse_kinematics.h"
+#include <iostream>
+
+int main() {
+    const auto result = two_link_arm::inverseKinematics(2.0, 1.0);
+    for (std::size_t i = 0; i < result.count; ++i) {
+        const auto q = result.solutions[i];
+        std::cout << q.shoulderDegrees << ", "
+                  << q.elbowRelativeDegrees << '\n';
+    }
+    return result.status == two_link_arm::IKStatus::reachable ? 0 : 1;
+}
+~~~
+
+~~~sh
+g++ -std=c++17 -Iprojects/two-link-arm example.cpp -o example
+./example
+~~~
+
+原正运动学命令行参数和示例保持不变；逆运动学通过上述 C++ 接口调用。
+使用前一节 CMake/CTest 命令会自动运行新增的 `arm_inverse`，覆盖手算双解、
+内外边界及其相邻浮点数、不可达和非有限输入、全象限网格、独立双精度三角公式回代，
+以及调用原有单精度正运动学的实测闭环。Release 模式不会关闭测试检查。
+
+边界分类基于 `std::hypot` 算出的双精度半径，不额外放宽工作空间。
+极贴近边界的非轴向目标可能因浮点舍入被归为边界或不可达；
+实际硬件的关节限位、碰撞、测量误差、分支选择与轨迹连续性不在本实验范围。
+CI 结果以实际提交对应的 Actions 运行记录为准。
