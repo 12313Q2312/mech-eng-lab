@@ -102,3 +102,33 @@ g++ -std=c++17 -Iprojects/two-link-arm example.cpp -o example
 极贴近边界的非轴向目标可能因浮点舍入被归为边界或不可达；
 实际硬件的关节限位、碰撞、测量误差、分支选择与轨迹连续性不在本实验范围。
 CI 结果以实际提交对应的 Actions 运行记录为准。
+
+## MECH-LA-04-I 雅可比矩阵与末端速度
+
+[独立 C++17 接口](jacobian.h)沿用杆长 2、1。姿态为肩角和相对肘角（度），
+速度输入为 rad/s，输出为世界坐标系长度单位/s。若关节速度为度/s，先乘 π/180。
+
+~~~cpp
+#include "jacobian.h"
+
+int main() {
+    const auto j = two_link_arm::jacobian(0, 90);
+    if (!j) return 1;
+    const auto v = j->velocity(1, -1);  // 末端速度约为 (0, 2)
+    return v ? 0 : 1;
+}
+~~~
+
+对末端位置按弧度求导。记肩角为 a、相对肘角为 b，矩阵两列分别为
+`(-2 sin a - sin(a+b), 2 cos a + cos(a+b))` 和 `(-sin(a+b), cos(a+b))`。
+`determinant()` 为 2 sin b，`manipulability()` 为其绝对值，范围 0 到 2。
+肘角为 180° 的整数倍时两列共线，末端瞬时速度只能沿一个方向。
+`isSingular()` 用可操作度 ≤ 1e-12 判断数值奇异，
+`isNearSingular()` 用 ≤ 1e-3 提示近奇异（包含奇异）。
+阈值针对本实验固定尺寸，不是硬件安全限值。奇异时仍可计算正向速度。
+非有限姿态、非有限速度或非有限速度结果返回空 optional。未实现逆速度控制。
+
+按上文重新配置并构建后，在构建目录运行
+`ctest -C Release -R arm_jacobian --output-on-failure -V`。
+[测试](tests/test_jacobian.cpp)用独立双精度位置公式做中心差分，步长 1e-5 秒，
+各速度分量绝对容差 1e-9，同时核对手算值、行列式、奇异性和异常输入。
