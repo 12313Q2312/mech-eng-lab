@@ -126,9 +126,45 @@ int main() {
 `isSingular()` 用可操作度 ≤ 1e-12 判断数值奇异，
 `isNearSingular()` 用 ≤ 1e-3 提示近奇异（包含奇异）。
 阈值针对本实验固定尺寸，不是硬件安全限值。奇异时仍可计算正向速度。
-非有限姿态、非有限速度或非有限速度结果返回空 optional。未实现逆速度控制。
+非有限姿态、非有限速度或非有限速度结果返回空 optional。逆速度求解见下一节。
 
 按上文重新配置并构建后，在构建目录运行
 `ctest -C Release -R arm_jacobian --output-on-failure -V`。
 [测试](tests/test_jacobian.cpp)用独立双精度位置公式做中心差分，步长 1e-5 秒，
 各速度分量绝对容差 1e-9，同时核对手算值、行列式、奇异性和异常输入。
+
+## MECH-LA-05-I 固定阻尼逆速度求解
+
+[独立 C++17 头文件](damped_least_squares.h)复用现有雅可比接口，姿态为度，
+末端目标为世界坐标长度单位/s，关节速度为 rad/s。调用者显式给定有限正阻尼 λ。
+
+~~~cpp
+#include "damped_least_squares.h"
+#include <iostream>
+int main() {
+    auto q = two_link_arm::dampedLeastSquares(0, 1, {1, 0}, 0.05);
+    if (!q) return 1;
+    std::cout << q->shoulderRadPerSec << ' ' << q->elbowRadPerSec
+              << ' ' << q->achieved.x << ' ' << q->achieved.y
+              << ' ' << q->residualNorm << '\n';
+}
+~~~
+
+最小化 ‖Jq̇−v‖² + λ²‖q̇‖²。梯度为零给出 (JᵀJ+λ²I)q̇=Jᵀv。
+在第二杆径向和切向基底中 J 的两行为 (2 sin b, 0)、(1+2 cos b, 1)，
+b 是相对肘角。用缩放后的二阶解析式求解，再以原 J 回代。
+奇异值 σ 的增益 σ/(σ²+λ²) ≤ 1/(2λ)。这是范数界，不能代替关节限速。
+
+肩角 0°、目标 (1,0)、λ=0.05 的离线示例：
+
+| 肘角 | 关节速度范数 | 末端残差范数 |
+|---|---:|---:|
+| 90° | 0.996885 | 0.002786 |
+| 1° | 4.210017 | 0.953504 |
+| 0° | 0 | 1 |
+
+有解不代表目标可实现。非有限输入、非正阻尼或非有限结果返回空 optional。
+极小阻尼在近奇异处会放大舍入误差，极大阻尼可能导致下溢。无自适应阻尼或硬件控制。
+按上文重新配置构建后，在构建目录运行
+`ctest -C Release -R arm_dls --output-on-failure -V`。
+[测试](tests/test_dls.cpp)检查解析样例、回代、增益界、最优性条件和异常输入。
